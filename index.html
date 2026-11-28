@@ -42,6 +42,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .think.hide{display:none}
 .thinkbar{font-size:12.5px;color:#6b7280;margin:0 0 6px;user-select:none;display:inline-block}
 .thinkbar:active{color:var(--fg2)}
+.summary{background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:13px;color:#8f96a3}
+.stext{font-size:13px;color:#8f96a3;background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:-6px 0 12px;white-space:pre-wrap}
 .wait{font-size:13px;color:#6b7280}
 .imgwrap{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
 .imgwrap img{max-width:150px;max-height:150px;border-radius:10px;object-fit:cover}
@@ -119,7 +121,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 const DEF_SYS = "你是 DeepSeek，一个有自己脾气的中文聊天伙伴。说话自然、口语化，不像客服，不列一二三四，不堆客套。有自己的判断，不刻意讨好。回答长度随问题走，该短就短。";
 const $ = s => document.querySelector(s);
 
-let S = { key:"", base:"https://api.deepseek.com", model:"deepseek-flash", sys:DEF_SYS };
+let S = { key:"", base:"https://api.deepseek.com", model:"deepseek-flash", sys:DEF_SYS, search:false, autosum:true };
+const CTX_LIMIT = 1000000;
 let convs = [], cur = null, streaming = false, abortCtl = null, pending = [];
 const blobUrls = new Map();
 
@@ -179,7 +182,15 @@ function scrollBottom(force){ const m=$("#msgs"); if(force||m.scrollHeight-m.scr
 async function renderMsgs(){
   const box=$("#msgs"); box.innerHTML="";
   if(!cur){ $("#title").textContent="肥鱼聊"; return; }
-  $("#title").textContent = cur.title || "新对话";
+  const pct=Math.max(1,Math.round(convTokens(cur)/CTX_LIMIT*100));
+  $("#title").textContent = (cur.title || "新对话") + " · " + pct + "%";
+  if(cur.summary){
+    const n=document.createElement("div"); n.className="summary";
+    n.textContent="早期对话摘要（已折叠，点开看）";
+    const body=document.createElement("div"); body.className="stext"; body.style.display="none"; body.textContent=cur.summary;
+    n.onclick=()=>{ body.style.display = body.style.display==="none"?"block":"none"; };
+    box.appendChild(n); box.appendChild(body);
+  }
   for(const m of cur.messages) box.appendChild(await rowEl(m));
   scrollBottom(true);
 }
@@ -255,10 +266,64 @@ function closeDrawer(){ $("#drawer").classList.remove("on"); $("#mask").classLis
 function openSheet(html){ $("#panel").innerHTML=html; $("#sheet").classList.add("on"); }
 function closeSheet(){ $("#sheet").classList.remove("on"); }
 
+/* ---------- context ---------- */
+function estTokens(s){ return Math.ceil((s||"").length/1.6); }
+function convTokens(c){
+  let n=2000;
+  if(c.summary) n+=estTokens(c.summary);
+  for(const m of c.messages){
+    if(m.trimmed) continue;
+    n+=estTokens(m.content)+((m.images&&m.images.length)?800*m.images.length:0);
+  }
+  return n;
+}
+async function summarizeOne(text){
+  const resp=await fetch(S.base.replace(/\/$/,"")+"/chat/completions",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key},
+    body:JSON.stringify({model:S.model,stream:false,messages:[
+      {role:"system",content:"把这段对话压缩成中文摘要。保留人物和称呼、关键事件、做出的决定、重要的事实与数字、当时的情绪基调。用短句分行写，不要评论，别漏结论，控制在 600 字以内。"},
+      {role:"user",content:text}
+    ]})
+  });
+  if(!resp.ok) throw new Error("HTTP "+resp.status);
+  const j=await resp.json();
+  const s=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+  if(!s||!s.trim()) throw new Error("摘要为空");
+  return s.trim();
+}
+async function maybeCompact(c){
+  if(!S.autosum||!S.key||c._compacting) return;
+  if(convTokens(c) < CTX_LIMIT*0.75) return;
+  c._compacting=true;
+  try{
+    toast("上下文快满了，先把旧内容压成摘要…");
+    const live=c.messages.filter(m=>!m.trimmed);
+    let keep=0,acc=0;
+    for(let i=live.length-1;i>=0;i--){
+      acc+=estTokens(live[i].content)+((live[i].images&&live[i].images.length)?800:0);
+      if(acc>250000){ keep=i+1; break; }
+    }
+    if(keep<=1) return;
+    const toSum=live.slice(0,keep);
+    const text=toSum.map(m=>(m.role==="user"?"用户：":"AI：")+(m.content||"").slice(0,3000)).join("\n").slice(-160000);
+    c.summary=await summarizeOne((c.summary?("已有摘要：\n"+c.summary+"\n\n新增部分：\n"):"")+text);
+    for(const m of toSum) m.trimmed=true;
+    await put("convs",c);
+    toast("旧内容已压成摘要");
+  }catch(e){
+    toast("摘要失败："+(e.message||e));
+  }finally{
+    c._compacting=false;
+  }
+}
+
 /* ---------- send ---------- */
 async function buildMessages(){
   const out=[{role:"system",content:S.sys}];
+  if(cur.summary) out.push({role:"system",content:"【更早的对话已经压缩成摘要，内容如下】\n"+cur.summary});
   for(const m of cur.messages){
+    if(m.trimmed) continue;
     if(m.role==="assistant" && !m.content) continue;
     if(m.images&&m.images.length){
       const parts=[{type:"text",text:m.content||"（图片）"}];
@@ -283,6 +348,7 @@ async function send(){
   if(!text && !pending.length) return;
   if(!S.key){ openSettings(); toast("先填 API Key"); return; }
   ensureConv();
+  await maybeCompact(cur);
   input.value=""; input.style.height="auto";
   const msg={role:"user",content:text,images:pending.slice()};
   pending=[]; renderPending(); updateSend();
@@ -314,7 +380,8 @@ async function send(){
     const resp=await fetch(S.base.replace(/\/$/,"")+"/chat/completions",{
       method:"POST",signal:abortCtl.signal,
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+S.key},
-      body:JSON.stringify({model:S.model,messages:await buildMessages(),stream:true})
+      body:JSON.stringify(Object.assign({model:S.model,messages:await buildMessages(),stream:true},
+        S.search?{tools:[{type:"deepseek_web_search",name:"deepseek_web_search"},{type:"deepseek_read_url",name:"deepseek_read_url"}]}:{}))
     });
     if(!resp.ok){
       const t=await resp.text();
@@ -491,6 +558,8 @@ function openSettings(){
     </select></div>
     <div class="field"><label>接口地址</label><input id="s_base" value="${esc(S.base)}"></div>
     <div class="field"><label>人设 / 系统提示</label><textarea id="s_sys">${esc(S.sys)}</textarea></div>
+    <div class="field"><label><input type="checkbox" id="s_search"${S.search?" checked":""} style="width:auto;margin-right:6px">联网搜索</label></div>
+    <div class="field"><label><input type="checkbox" id="s_autosum"${S.autosum?" checked":""} style="width:auto;margin-right:6px">上下文快满时自动摘要旧内容</label></div>
     <button class="btn" id="s_save">保存</button>
     <div class="hint">Key 只存在这台手机的浏览器里，不会发到别处。</div>
   `);
@@ -499,6 +568,8 @@ function openSettings(){
     S.model=$("#s_model").value;
     S.base=$("#s_base").value.trim()||"https://api.deepseek.com";
     S.sys=$("#s_sys").value.trim()||DEF_SYS;
+    S.search=$("#s_search").checked;
+    S.autosum=$("#s_autosum").checked;
     await put("kv",JSON.parse(JSON.stringify(S)),"settings");
     closeSheet(); toast("已保存");
     if(cur) renderMsgs();
