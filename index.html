@@ -66,7 +66,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .citem .x{color:#6b7280;font-size:13px;padding:2px 6px}
 .citem.on{background:var(--bg3)}
 .dfoot{border-top:1px solid var(--line);padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
-.ditem{padding:12px;border-radius:10px;font-size:14.5px;color:var(--fg2)}
+.ditem{padding:12px;border-radius:10px;font-size:14.5px;color:var(--fg2);display:block}
 #sheet{position:fixed;inset:0;z-index:30;display:none;background:rgba(0,0,0,.5)}
 #sheet.on{display:block}
 .panel{position:absolute;left:0;right:0;bottom:0;background:var(--bg2);border-radius:18px 18px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:88%;overflow:auto}
@@ -103,17 +103,17 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
   <h4>对话</h4>
   <div id="clist"></div>
   <div class="dfoot">
-    <div class="ditem" id="importBtn">导入官方聊天记录（zip）</div>
+    <label class="ditem" for="zipfile" id="importBtn">导入官方聊天记录（zip）</label>
     <div class="ditem" id="exportBtn">导出全部对话（备份）</div>
-    <div class="ditem" id="restoreBtn">从自己的备份恢复</div>
+    <label class="ditem" for="backupzip" id="restoreBtn">从自己的备份恢复</label>
     <div class="ditem" id="setBtn">设置</div>
   </div>
 </div>
 
 <div id="sheet"><div class="panel" id="panel"></div></div>
 
-<input type="file" id="zipfile" accept=".zip" style="display:none">
-<input type="file" id="backupzip" accept=".zip" style="display:none">
+<input type="file" id="zipfile" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
+<input type="file" id="backupzip" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
 <input type="file" id="imgfile" accept="image/*" multiple style="display:none">
 <div id="toast"></div>
 
@@ -587,10 +587,8 @@ async function newConv(){
 $("#newtop").onclick=newConv;
 $("#newbtn").onclick=async()=>{ closeDrawer(); await newConv(); };
 $("#setBtn").onclick=()=>{ closeDrawer(); openSettings(); };
-$("#importBtn").onclick=()=>$("#zipfile").click();
 $("#zipfile").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importZip(f); };
 $("#exportBtn").onclick=()=>{ closeDrawer(); exportAll(); };
-$("#restoreBtn").onclick=()=>$("#backupzip").click();
 $("#backupzip").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importOwn(f); };
 $("#attach").onclick=()=>$("#imgfile").click();
 $("#imgfile").onchange=e=>{ addImages([...e.target.files]); e.target.value=""; };
