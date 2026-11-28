@@ -400,7 +400,7 @@ async function send(){
   let raf=0;
   const paint=()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0;
     const secs=Math.round((Date.now()-t0)/1000);
-    if(am.reasoning){ barEl.className="thinkbar"; barEl.textContent="思考中… "+secs+" 秒"; thinkEl.classList.remove("hide"); }
+    if(am.reasoning){ barEl.className="thinkbar"; barEl.textContent="思考中… "+secs+" 秒"; thinkEl.classList.add("hide"); }
     else if(am.content){ barEl.className="thinkbar"; barEl.textContent="生成中… "+secs+" 秒"; thinkEl.classList.add("hide"); }
     else { barEl.className="thinkbar wait"; barEl.textContent="等待回应… "+secs+" 秒"; }
     thinkEl.textContent=am.reasoning;
