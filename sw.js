@@ -1,4 +1,4 @@
-const CACHE = "fishchat-v1";
+const CACHE = "fishchat-v2";
 const FILES = ["./", "./index.html", "./jszip.min.js", "./manifest.json", "./icon.svg"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -9,6 +9,11 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  if (req.mode === "navigate" || req.destination === "document") {
+    e.respondWith(fetch(req).then(r => { const c=r.clone(); caches.open(CACHE).then(x=>x.put(req,c)).catch(()=>{}); return r; })
+      .catch(() => caches.match(req).then(h => h || caches.match("./index.html"))));
+    return;
+  }
   e.respondWith(
     caches.match(req).then(hit => hit || fetch(req).then(resp => {
       const copy = resp.clone();
