@@ -320,7 +320,8 @@ async function maybeCompact(c){
 
 /* ---------- send ---------- */
 async function buildMessages(){
-  const out=[{role:"system",content:S.sys}];
+  const out=[];
+  if(S.sys) out.push({role:"system",content:S.sys});
   if(cur.summary) out.push({role:"system",content:"【更早的对话已经压缩成摘要，内容如下】\n"+cur.summary});
   for(const m of cur.messages){
     if(m.trimmed) continue;
@@ -561,13 +562,13 @@ function openSettings(){
     <div class="field"><label><input type="checkbox" id="s_search"${S.search?" checked":""} style="width:auto;margin-right:6px">联网搜索</label></div>
     <div class="field"><label><input type="checkbox" id="s_autosum"${S.autosum?" checked":""} style="width:auto;margin-right:6px">上下文快满时自动摘要旧内容</label></div>
     <button class="btn" id="s_save">保存</button>
-    <div class="hint">Key 只存在这台手机的浏览器里，不会发到别处。</div>
+    <div class="hint">Key 只存在这台手机的浏览器里，不会发到别处。人设留空就完全不发 system，让导入的历史自己带着语气走。</div>
   `);
   $("#s_save").onclick=async()=>{
     S.key=$("#s_key").value.trim();
     S.model=$("#s_model").value;
     S.base=$("#s_base").value.trim()||"https://api.deepseek.com";
-    S.sys=$("#s_sys").value.trim()||DEF_SYS;
+    S.sys=$("#s_sys").value.trim();
     S.search=$("#s_search").checked;
     S.autosum=$("#s_autosum").checked;
     await put("kv",JSON.parse(JSON.stringify(S)),"settings");
