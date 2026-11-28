@@ -43,6 +43,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .thinkbar{font-size:12.5px;color:#6b7280;margin:0 0 6px;user-select:none;display:inline-block}
 .thinkbar:active{color:var(--fg2)}
 .summary{background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:13px;color:#8f96a3}
+.retry{display:inline-block;margin-top:8px;font-size:13px;color:var(--blue);padding:4px 10px;border:1px solid #2f3a4d;border-radius:14px}
 .usage{font-size:11.5px;color:#5f6672;margin-top:6px}
 .stext{font-size:13px;color:#8f96a3;background:#181b21;border:1px solid var(--line);border-radius:10px;padding:9px 12px;margin:-6px 0 12px;white-space:pre-wrap}
 .wait{font-size:13px;color:#6b7280}
@@ -226,6 +227,12 @@ async function rowEl(m){
       b.appendChild(bar); b.appendChild(t);
     }
     const d=document.createElement("div"); d.className="md"; d.innerHTML=md(m.content||"…"); b.appendChild(d);
+    if(m.failed && cur && cur.messages[cur.messages.length-1]===m){
+      const rt=document.createElement("div"); rt.className="retry";
+      rt.textContent="重新发送这条问题";
+      rt.onclick=()=>regenerate();
+      b.appendChild(rt);
+    }
     if(m.usage){
       const u=m.usage;
       const inTok=(u.prompt_tokens||0), cached=(u.prompt_cache_hit_tokens||u.prompt_tokens_details&&u.prompt_tokens_details.cached_tokens||0);
@@ -445,7 +452,10 @@ async function send(){
       }
     }
   }catch(e){
-    am.content = (am.content?am.content+"\n\n":"") + "（出错了：" + ((e&&e.message)||e) + "）";
+    const stopped = e && (e.name==="AbortError" || (abortCtl && abortCtl.signal && abortCtl.signal.aborted));
+    am.failed = true;
+    if(stopped){ am.stopped=true; am.content = (am.content?am.content+"\n\n":"") + "（已停止）"; }
+    else { am.content = (am.content?am.content+"\n\n":"") + "（出错了：" + ((e&&e.message)||e) + "）"; }
     paint();
   }finally{
     clearInterval(tick);
@@ -456,6 +466,20 @@ async function send(){
     await put("convs",cur);
     await renderMsgs();
   }
+}
+
+async function regenerate(){
+  if(streaming||!cur) return;
+  while(cur.messages.length && cur.messages[cur.messages.length-1].role==="assistant") cur.messages.pop();
+  const last=cur.messages[cur.messages.length-1];
+  if(!last || last.role!=="user"){ toast("没有可重试的内容"); return; }
+  const text=last.content||"";
+  const imgs=(last.images||[]).slice();
+  cur.messages.pop();
+  await put("convs",cur);
+  $("#input").value=text;
+  pending=imgs; renderPending(); updateSend();
+  await send();
 }
 
 /* ---------- attachments ---------- */
