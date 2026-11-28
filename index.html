@@ -360,9 +360,11 @@ async function buildMessages(){
     if(m.images&&m.images.length){
       const parts=[{type:"text",text:m.content||"（图片）"}];
       for(const im of m.images){
-        const rec=await get("files",im.fid);
-        if(!rec) continue;
-        const u=await imgToJpeg(rec.blob,1024);
+        let u=im.data;
+        if(!u){
+          const rec=await get("files",im.fid);
+          if(rec){ u=await imgToJpeg(rec.blob,1024); if(u){ im.data=u; cur._dirty=true; } }
+        }
         if(u) parts.push({type:"image_url",image_url:{url:u}});
       }
       out.push({role:m.role,content:parts});
@@ -406,6 +408,8 @@ async function send(){
     scrollBottom();
   }); };
   const tick=setInterval(paint,1000);
+
+  if(cur._dirty){ cur._dirty=false; await put("convs",cur); }
 
   try{
     abortCtl=new AbortController();
