@@ -79,6 +79,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .field textarea{min-height:90px;resize:vertical}
 .btn{width:100%;padding:12px;border-radius:12px;background:var(--blue);color:#fff;text-align:center;font-size:15px;margin-top:4px}
 .hint{font-size:12px;color:#6b7280;margin-top:8px;line-height:1.5}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:60;display:none;align-items:center;justify-content:center}
+#lightbox.on{display:flex}
+#lightbox img{max-width:96vw;max-height:92vh;object-fit:contain}
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:13.5px;opacity:0;transition:.25s;z-index:99;pointer-events:none;max-width:80%}
 #toast.on{opacity:1}
 </style>
@@ -94,7 +97,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <div id="msgs"></div>
 
 <div id="compose">
-  <button class="pill" id="attach">＋</button>
+  <label class="pill" for="imgfile" id="attach">＋</label>
   <textarea id="input" rows="1" placeholder="发消息…"></textarea>
   <button id="send" class="off">↑</button>
 </div>
@@ -117,6 +120,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 <input type="file" id="zipfile" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
 <input type="file" id="backupzip" accept=".zip" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
 <input type="file" id="imgfile" accept="image/*" multiple style="display:none">
+<div id="lightbox"><img alt=""></div>
 <div id="toast"></div>
 
 <script>
@@ -148,6 +152,8 @@ async function all(store){ const db=await idb(); return new Promise((res,rej)=>{
 async function del(store,key){ const db=await idb(); return new Promise((res,rej)=>{const t=db.transaction(store,"readwrite"); t.objectStore(store).delete(key); t.oncomplete=res; t.onerror=()=>rej(t.error);}); }
 
 /* ---------- utils ---------- */
+function showImg(src){ const l=$("#lightbox"); l.querySelector("img").src=src; l.classList.add("on"); }
+function hideImg(){ $("#lightbox").classList.remove("on"); }
 function toast(t){ const e=$("#toast"); e.textContent=t; e.classList.add("on"); clearTimeout(e._t); e._t=setTimeout(()=>e.classList.remove("on"),1800); }
 function newId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
@@ -248,7 +254,7 @@ async function rowEl(m){
       const img=document.createElement("img");
       let u=blobUrls.get(im.fid);
       if(!u){ const rec=await get("files",im.fid); if(rec){ u=URL.createObjectURL(rec.blob); blobUrls.set(im.fid,u); } }
-      if(u){ img.src=u; img.onclick=()=>window.open(u); }
+      if(u){ img.src=u; img.onclick=()=>showImg(u); }
       w.appendChild(img);
     }
     b.appendChild(w);
@@ -650,9 +656,9 @@ $("#setBtn").onclick=()=>{ closeDrawer(); openSettings(); };
 $("#zipfile").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importZip(f); };
 $("#exportBtn").onclick=()=>{ closeDrawer(); exportAll(); };
 $("#backupzip").onchange=e=>{ const f=e.target.files[0]; e.target.value=""; if(f) importOwn(f); };
-$("#attach").onclick=()=>$("#imgfile").click();
 $("#imgfile").onchange=e=>{ addImages([...e.target.files]); e.target.value=""; };
 $("#sheet").onclick=e=>{ if(e.target.id==="sheet") closeSheet(); };
+$("#lightbox").onclick=hideImg;
 $("#send").onclick=()=>{ if(streaming){ abortCtl&&abortCtl.abort(); }else send(); };
 $("#input").addEventListener("input",()=>{ const t=$("#input"); t.style.height="auto"; t.style.height=Math.min(t.scrollHeight,150)+"px"; updateSend(); });
 $("#input").addEventListener("keydown",e=>{ if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); send(); } });
